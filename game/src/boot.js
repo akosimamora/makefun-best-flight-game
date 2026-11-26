@@ -56,6 +56,14 @@ function saveBest(best) {
   }
 }
 
+/** Keep the route's best: a score only counts when it beats the one on file. */
+function recordBest(game, mission, score) {
+  if (score > (game.best[mission.id] ?? 0)) {
+    game.best[mission.id] = score;
+    saveBest(game.best);
+  }
+}
+
 function fitCanvas() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
@@ -101,6 +109,10 @@ function runShot(name) {
   const staged = stageScene(name, game);
   game.screen = staged.screen;
   game.sheet = staged.sheet;
+  // A staged landing is a completed sortie under the real rules: record its
+  // total as this route's best, so the DELIVERED screen shows the run just
+  // flown instead of 0.
+  if (staged.sheet) recordBest(game, mission, staged.sheet.total);
   // Give the scene a moment of sky: the clock runs so the prop, waves and
   // lights are alive in the frame, and the camera settles on the plane.
   game.clock = 3.2;
@@ -153,12 +165,9 @@ function runGame() {
   }
 
   function endSortie() {
-    const mission = game.mission;
-    const score = game.plane.score;
-    if (score > (game.best[mission.id] ?? 0)) {
-      game.best[mission.id] = score;
-      saveBest(game.best);
-    }
+    // The best is the total the DELIVERED screen shows; a crash has no sheet,
+    // so the rings flown are the score that counts.
+    recordBest(game, game.mission, game.sheet ? game.sheet.total : game.plane.score);
   }
 
   function missionCardAt(x, y) {
