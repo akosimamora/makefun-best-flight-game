@@ -4,6 +4,10 @@
 // drawings of dials: every needle moves with the plane it measures.
 
 import { MISSIONS, PALETTES, RUNWAYS, WORLD } from './settings.js';
+import {
+  cardRect, drawApproachLights, drawCirrus, drawDressing, drawFog,
+  drawLowPuffs, drawSeaGlitter, drawStreaks, logLine,
+} from './expansion.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -55,9 +59,9 @@ export function drawFrame(ctx, frame) {
   const palette = PALETTES[mission.palette];
   const W = canvas.width;
   const H = canvas.height;
-  const scale = H / WORLD.viewHeight;
+  const viewH = frame.viewHeight || WORLD.viewHeight;
+  const scale = H / viewH;
   const viewW = W / scale;
-  const viewH = WORLD.viewHeight;
   const toX = (wx) => (wx - camera.x) * scale;
   const toY = (wy) => H - (wy - camera.y) * scale;
 
@@ -81,6 +85,9 @@ export function drawFrame(ctx, frame) {
   ctx.beginPath();
   ctx.arc(sunX, sunY, 26, 0, Math.PI * 2);
   ctx.fill();
+
+  // A wider halo and slow high cirrus on their own layer.
+  drawCirrus(ctx, W, H, palette, time, camera);
 
   // Stars, only after dark.
   if (mission.palette === 'night') {
@@ -143,6 +150,9 @@ export function drawFrame(ctx, frame) {
     }
     ctx.stroke();
   }
+  // Sun glitter on the water, and low puffs skimming the sea.
+  drawSeaGlitter(ctx, toX, toY, W, H, palette, time);
+  drawLowPuffs(ctx, toX, toY, W, H, palette, time, scale);
 
   // --- terrain -------------------------------------------------------------
   ctx.beginPath();
@@ -204,6 +214,9 @@ export function drawFrame(ctx, frame) {
     }
   }
 
+  // Houses with lit windows and pines on the grassy islands.
+  drawDressing(ctx, frame, toX, toY, scale);
+
   // The lighthouse on its island, sweeping its beam after dark.
   {
     const lx = toX(islands.light.x);
@@ -256,6 +269,8 @@ export function drawFrame(ctx, frame) {
   // --- runways ---------------------------------------------------------------
   drawRunway(ctx, toX, toY, RUNWAYS.west, palette, mission, time, 'KESTREL');
   drawRunway(ctx, toX, toY, RUNWAYS.east, palette, mission, time, 'PALOMA');
+  // The approach-light ladder into Paloma, glowing after dark.
+  drawApproachLights(ctx, toX, toY, palette, mission, time);
 
   // --- rings -------------------------------------------------------------------
   for (let i = 0; i < mission.rings.length; i += 1) {
@@ -320,6 +335,9 @@ export function drawFrame(ctx, frame) {
   }
 
   // --- the aeroplane ------------------------------------------------------------
+  // Dawn fog veils the world, and the streaks show the speed, before the plane.
+  drawFog(ctx, W, H, palette, time);
+  drawStreaks(ctx, toX, toY, plane, time, scale);
   drawPlane(ctx, toX, toY, plane, mission, time, scale, palette);
 
   // --- the HUD -------------------------------------------------------------------
@@ -513,7 +531,7 @@ function drawHud(ctx, frame, W, H, palette, windNow) {
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffe9a8';
-  ctx.fillText(`${mission.name.toUpperCase()}  ·  ${mission.difficulty.toUpperCase()}`, 24, 32);
+  ctx.fillText(`${mission.name.toUpperCase()}  ·  ${mission.difficulty.toUpperCase()}  ·  ${mission.cargo ?? ''}`, 24, 32);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff';
   ctx.fillText(`RINGS ${plane.rings}/${mission.rings.length}`, W / 2 - 90, 32);
@@ -687,53 +705,58 @@ function bar(ctx, x, y, w, h, frac, colour, label) {
 }
 
 function drawTitle(ctx, frame, W, H, palette) {
-  const { best } = frame;
+  const { best, log } = frame;
   ctx.fillStyle = 'rgba(4, 8, 18, 0.55)';
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffe9a8';
-  ctx.font = 'bold 64px system-ui, sans-serif';
-  ctx.fillText('SKY COURIER', W / 2, H * 0.24);
+  ctx.font = 'bold 62px system-ui, sans-serif';
+  ctx.fillText('SKY COURIER', W / 2, H * 0.22);
   ctx.fillStyle = '#fff';
   ctx.font = '20px system-ui, sans-serif';
-  ctx.fillText('A bush-pilot parcel run across the Kestrel Isles', W / 2, H * 0.24 + 36);
+  ctx.fillText('A bush-pilot parcel run across the Kestrel Isles', W / 2, H * 0.22 + 36);
   ctx.font = '15px system-ui, sans-serif';
   ctx.fillStyle = '#cfd8e3';
-  ctx.fillText('Fly the rings, mind the fuel, and put her down gently on Paloma Field.', W / 2, H * 0.24 + 62);
+  ctx.fillText('Five routes, five skies. Fly the rings, mind the fuel, and put her down gently on Paloma Field.', W / 2, H * 0.22 + 62);
 
-  // Three mission cards.
-  const cardW = 250;
-  const gap = 24;
-  const total = cardW * 3 + gap * 2;
-  const y0 = H * 0.38;
+  // Five mission cards in one row; the click handler shares this geometry.
   MISSIONS.forEach((mission, i) => {
-    const x = W / 2 - total / 2 + i * (cardW + gap);
-    ctx.fillStyle = 'rgba(10, 18, 34, 0.85)';
-    roundRect(ctx, x, y0, cardW, 150, 12);
+    const card = cardRect(i, W, H);
+    ctx.fillStyle = 'rgba(10, 18, 34, 0.88)';
+    roundRect(ctx, card.x, card.y, card.w, card.h, 12);
     ctx.fill();
     ctx.strokeStyle = i === frame.missionIndex ? '#ffe9a8' : 'rgba(255,255,255,0.25)';
     ctx.lineWidth = i === frame.missionIndex ? 2.5 : 1;
-    roundRect(ctx, x, y0, cardW, 150, 12);
+    roundRect(ctx, card.x, card.y, card.w, card.h, 12);
     ctx.stroke();
+    const cx = card.x + card.w / 2;
     ctx.fillStyle = '#ffe9a8';
-    ctx.font = 'bold 19px system-ui, sans-serif';
-    ctx.fillText(`${i + 1}. ${mission.name}`, W / 2 - total / 2 + i * (cardW + gap) + cardW / 2, y0 + 32);
+    ctx.font = 'bold 17px system-ui, sans-serif';
+    ctx.fillText(`${i + 1}. ${mission.name}`, cx, card.y + 28);
     ctx.fillStyle = '#fff';
-    ctx.font = '13px system-ui, sans-serif';
-    wrapText(ctx, mission.blurb, x + cardW / 2, y0 + 58, cardW - 32, 18);
+    ctx.font = '12px system-ui, sans-serif';
+    wrapText(ctx, mission.blurb, cx, card.y + 50, card.w - 24, 16);
+    ctx.fillStyle = '#7dffb0';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillText(`CARGO: ${mission.cargo ?? 'PARCELS'}`, cx, card.y + 112);
     ctx.fillStyle = '#cfd8e3';
     ctx.font = '12px system-ui, sans-serif';
-    ctx.fillText(`${mission.difficulty}  ·  ${mission.rings.length} rings`, x + cardW / 2, y0 + 118);
+    ctx.fillText(`${mission.difficulty}  ·  ${mission.rings.length} rings`, cx, card.y + 130);
     const score = best[mission.id] ?? 0;
-    ctx.fillText(score > 0 ? `Best ${score}` : 'Not flown yet', x + cardW / 2, y0 + 138);
+    ctx.fillText(score > 0 ? `Best ${score}` : 'Not flown yet', cx, card.y + 148);
   });
 
+  // The pilot's logbook, under the cards.
+  const logY = H * 0.36 + 152 + 34;
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillText(logLine(log), W / 2, logY);
   ctx.fillStyle = '#fff';
   ctx.font = '15px system-ui, sans-serif';
-  ctx.fillText('Click a mission, or press 1 / 2 / 3, then SPACE to fly', W / 2, y0 + 190);
+  ctx.fillText('Click a mission, or press 1 – 5, then SPACE to fly', W / 2, logY + 30);
   ctx.fillStyle = '#cfd8e3';
   ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText('↑ ↓ pitch  ·  ← → throttle  ·  mouse steers, hold click to boost  ·  P pause', W / 2, y0 + 216);
+  ctx.fillText('↑ ↓ pitch  ·  ← → throttle  ·  mouse steers, hold click to boost  ·  P pause', W / 2, logY + 56);
 }
 
 function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
@@ -766,16 +789,24 @@ function drawCentred(ctx, W, H, title, sub, palette) {
 }
 
 function drawComplete(ctx, frame, W, H, palette) {
-  const { plane, mission, sheet } = frame;
+  const { plane, mission, sheet, log } = frame;
   ctx.fillStyle = 'rgba(4, 8, 18, 0.62)';
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#3ddc84';
-  ctx.font = 'bold 52px system-ui, sans-serif';
-  ctx.fillText('DELIVERED!', W / 2, H * 0.3);
+  ctx.font = 'bold 54px system-ui, sans-serif';
+  ctx.fillText('★ DELIVERED! ★', W / 2, H * 0.26);
   ctx.fillStyle = '#fff';
   ctx.font = '19px system-ui, sans-serif';
-  ctx.fillText(`The parcels are on the ground at Paloma Field — ${mission.name} complete.`, W / 2, H * 0.3 + 34);
+  ctx.fillText(`${mission.cargo ?? 'Parcels'} on the ground at Paloma Field — ${mission.name} complete.`, W / 2, H * 0.26 + 34);
+  // The flare verdict: how gently the wheels met the strip.
+  const flare = plane.flare ?? 0;
+  const flareText = flare <= 0 ? '' : flare < 3 ? 'Flare: smooth as silk — the wheels barely kissed the strip.' : flare < 6 ? 'Flare: firm but fine — she is down in one piece.' : 'Flare: a thump, not a kiss — the gear will remember that one.';
+  if (flareText !== '') {
+    ctx.fillStyle = '#ffe9a8';
+    ctx.font = '16px system-ui, sans-serif';
+    ctx.fillText(flareText, W / 2, H * 0.26 + 62);
+  }
   const rows = [
     [`Rings flown`, `${plane.rings} × 100`, sheet.rings],
     ['Landing', '', sheet.landing],
@@ -783,7 +814,7 @@ function drawComplete(ctx, frame, W, H, palette) {
     ['Fuel bonus', '', sheet.fuelBonus],
   ];
   ctx.font = '17px system-ui, sans-serif';
-  let y = H * 0.3 + 84;
+  let y = H * 0.26 + 112;
   for (const [label, note, value] of rows) {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#cfd8e3';
@@ -807,7 +838,9 @@ function drawComplete(ctx, frame, W, H, palette) {
   ctx.font = '16px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff';
-  ctx.fillText(`Best on this route: ${frame.best[mission.id] ?? 0}   ·   Press R to fly again`, W / 2, y + 72);
+  ctx.fillText(`Best on this route: ${frame.best[mission.id] ?? 0}   ·   ${logLine(log)}`, W / 2, y + 66);
+  ctx.fillStyle = '#cfd8e3';
+  ctx.fillText('Press R to fly again — or 1 – 5 to pick another route', W / 2, y + 96);
 }
 
 function drawCrashed(ctx, frame, W, H, palette) {

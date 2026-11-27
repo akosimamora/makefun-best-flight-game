@@ -32,6 +32,7 @@ export function makePlane(mission) {
     warnedFuel: false,
     verticalSpeed: 0,
     groundSpeed: 0,
+    flare: 0, // sink rate at touchdown, m/s: the DELIVERED screen judges the flare
     grounded: true, // parked on the west strip, wheels on the ground
   };
 }
@@ -148,6 +149,7 @@ export function stepPlane(plane, stick, islands, mission, wind, dt) {
     plane.y = ground + 3;
     plane.grounded = true;
     const sinkRate = -plane.verticalSpeed;
+    plane.flare = sinkRate;
     if (strip !== null && sinkRate <= PLANE.safeTouchdownSink && plane.speed <= PLANE.safeTouchdownSpeed && Math.abs(plane.pitch) <= PLANE.safeTouchdownPitch) {
       // A proper touchdown: brake, refuel, and roll out.
       plane.speed = Math.max(0, plane.speed - 22 * dt);

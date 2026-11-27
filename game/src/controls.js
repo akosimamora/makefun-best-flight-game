@@ -9,6 +9,8 @@ export const ACTION_RESTART = 4;
 export const ACTION_MISSION_1 = 8;
 export const ACTION_MISSION_2 = 16;
 export const ACTION_MISSION_3 = 32;
+export const ACTION_MISSION_4 = 64;
+export const ACTION_MISSION_5 = 128;
 
 /** The live controls for one canvas. Call takeActions() once a frame. */
 export function makeControls(canvas) {
@@ -33,6 +35,8 @@ export function makeControls(canvas) {
     if (event.code === 'Digit1') actions |= ACTION_MISSION_1;
     if (event.code === 'Digit2') actions |= ACTION_MISSION_2;
     if (event.code === 'Digit3') actions |= ACTION_MISSION_3;
+    if (event.code === 'Digit4') actions |= ACTION_MISSION_4;
+    if (event.code === 'Digit5') actions |= ACTION_MISSION_5;
   }
 
   function onKeyUp(event) {

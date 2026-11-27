@@ -16,8 +16,12 @@ import {
 import { missionById, scoreSheet, windAt } from './routes.js';
 import {
   ACTION_CONFIRM, ACTION_MISSION_1, ACTION_MISSION_2, ACTION_MISSION_3,
+  ACTION_MISSION_4, ACTION_MISSION_5,
   ACTION_PAUSE, ACTION_RESTART, makeControls,
 } from './controls.js';
+import { cardRect, noteDelivery, readLog, registerExpansion } from './expansion.js';
+
+registerExpansion();
 import {
   drawFrame, makeCamera,
   SCREEN_COMPLETE, SCREEN_CRASHED, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE,
@@ -71,10 +75,6 @@ function fitCanvas() {
 window.addEventListener('resize', fitCanvas);
 fitCanvas();
 
-function viewScale() {
-  return canvas.height / WORLD.viewHeight;
-}
-
 function frameOf(game) {
   return {
     canvas,
@@ -89,6 +89,8 @@ function frameOf(game) {
     camera,
     missionIndex: game.missionIndex,
     sheet: game.sheet,
+    log: game.log,
+    viewHeight: game.zoomH,
   };
 }
 
@@ -101,8 +103,10 @@ function runShot(name) {
     clock: 0,
     screen: SCREEN_TITLE,
     best: readBest(),
+    log: readLog(),
     toast: null,
-    windNow: 0,
+    windNow: windAt(3.2, mission),
+    zoomH: WORLD.viewHeight,
     missionIndex: MISSIONS.indexOf(mission),
     sheet: null,
   };
@@ -116,8 +120,10 @@ function runShot(name) {
   // Give the scene a moment of sky: the clock runs so the prop, waves and
   // lights are alive in the frame, and the camera settles on the plane.
   game.clock = 3.2;
-  camera.follow(game.plane, canvas.width / viewScale(), WORLD.viewHeight, viewScale());
-  camera.follow(game.plane, canvas.width / viewScale(), WORLD.viewHeight, viewScale());
+  game.windNow = windAt(game.clock, mission);
+  const shotScale = canvas.height / game.zoomH;
+  camera.follow(game.plane, canvas.width / shotScale, game.zoomH, shotScale);
+  camera.follow(game.plane, canvas.width / shotScale, game.zoomH, shotScale);
   let painted = 0;
   function paint() {
     drawFrame(ctx, frameOf(game));
@@ -137,8 +143,11 @@ function runGame() {
     clock: 0,
     screen: SCREEN_TITLE,
     best: readBest(),
+    log: readLog(),
     toast: null,
     windNow: 0,
+    zoom: 1,
+    zoomH: WORLD.viewHeight,
     missionIndex: 0,
     sheet: null,
   };
@@ -171,14 +180,10 @@ function runGame() {
   }
 
   function missionCardAt(x, y) {
-    // The same card geometry the title screen paints.
-    const cardW = 250;
-    const gap = 24;
-    const total = cardW * 3 + gap * 2;
-    const y0 = canvas.height * 0.38;
-    for (let i = 0; i < 3; i += 1) {
-      const cx = canvas.width / 2 - total / 2 + i * (cardW + gap);
-      if (x >= cx && x <= cx + cardW && y >= y0 && y <= y0 + 150) return i;
+    // The same five-card row the title screen paints.
+    for (let i = 0; i < 5; i += 1) {
+      const card = cardRect(i, canvas.width, canvas.height);
+      if (x >= card.x && x <= card.x + card.w && y >= card.y && y <= card.y + card.h) return i;
     }
     return -1;
   }
@@ -189,6 +194,8 @@ function runGame() {
       if (actions & ACTION_MISSION_1) startMission(0);
       else if (actions & ACTION_MISSION_2) startMission(1);
       else if (actions & ACTION_MISSION_3) startMission(2);
+      else if (actions & ACTION_MISSION_4) startMission(3);
+      else if (actions & ACTION_MISSION_5) startMission(4);
       else if (actions & ACTION_CONFIRM) {
         const click = input.takeClick();
         if (click) {
@@ -233,6 +240,7 @@ function runGame() {
     if (events & EVENT_LANDED) {
       game.sheet = scoreSheet(game.plane, game.mission);
       game.screen = SCREEN_COMPLETE;
+      noteDelivery(game.log, game.mission, game.sheet.total);
       endSortie();
       announce(`Delivered. Score ${game.sheet.total}.`);
     } else if (events & EVENT_CRASHED) {
@@ -257,7 +265,13 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    camera.follow(game.plane, canvas.width / viewScale(), WORLD.viewHeight, viewScale());
+    // At cruise the view eases out, so more of the chain is in frame; it
+    // tightens again when the plane slows for the approach.
+    const zoomTarget = game.screen === SCREEN_PLAY && game.plane.speed > 55 ? 1.16 : 1;
+    game.zoom += (zoomTarget - game.zoom) * 0.02;
+    game.zoomH = WORLD.viewHeight * game.zoom;
+    const liveScale = canvas.height / game.zoomH;
+    camera.follow(game.plane, canvas.width / liveScale, game.zoomH, liveScale);
     drawFrame(ctx, frameOf(game));
   }
 
